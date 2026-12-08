@@ -1,0 +1,169 @@
+{
+  "name": "Zero-Hallucination B2B RAG Support Bot · Ingest",
+  "nodes": [
+    {
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "industrial-rag-ingest",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "typeVersion": 2,
+      "id": "7c9aa1ba-5cd1-47c8-a6ff-5db148daef57",
+      "webhookId": "63a55622-7187-454a-a580-ff7c0d491e78",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Chunk pages",
+      "type": "n8n-nodes-base.code",
+      "parameters": {
+        "jsCode": "\nconst { docId, source, model, version, pages } = $json.body ?? {};\nconst metadata = { docId, source, model, version };\nif (Object.values(metadata).some(value => typeof value !== 'string' || !value.trim() || value.length > 200) ||\n    !Array.isArray(pages) || pages.length < 1 || pages.length > 20) {\n  throw new Error('Provide document metadata and 1–20 pages per request.');\n}\nconst points = [];\nconst seen = new Set();\nfor (const { page, text } of pages) {\n  if (!Number.isSafeInteger(page) || page < 1 || seen.has(page) ||\n      typeof text !== 'string' || text.length > 20000) throw new Error('Invalid page.');\n  seen.add(page);\n  const clean = text.replace(/^[ \\t]*Page \\d+ of \\d+[ \\t]*\\r?$/gim, '')\n    .replace(/^[ \\t]*Industrial Equipment Manual · Demo Data[ \\t]*\\r?$/gim, '')\n    .replace(/[\\t ]+/g, ' ').trim();\n  for (let start = 0; start < clean.length; start += 700) {\n    const text = clean.slice(start, start + 800).trim();\n    if (text) points.push({ ...metadata, page, text, offset: start });\n    if (start + 800 >= clean.length) break;\n  }\n}\nif (!points.length || points.length > 100) throw new Error('Provide 1–100 nonempty chunks per request.');\nconst batches = [];\nfor (let index = 0; index < points.length; index += 8) {\n  const batch = points.slice(index, index + 8);\n  batches.push({ json: { points: batch, inputs: batch.map(point => point.text) } });\n}\nreturn batches;\n"
+      },
+      "typeVersion": 2,
+      "id": "9f009c0d-8a0b-4747-8424-c71b3883bf39",
+      "position": [
+        230,
+        0
+      ]
+    },
+    {
+      "name": "Embed",
+      "type": "n8n-nodes-base.httpRequest",
+      "parameters": {
+        "method": "POST",
+        "url": "https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"text-embedding-v4\", dimensions: 512, input: $json.inputs }) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "typeVersion": 4.2,
+      "id": "9118dbba-a0f3-47ca-9989-e55554a8d32b",
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "name": "Prepare points",
+      "type": "n8n-nodes-base.code",
+      "parameters": {
+        "jsCode": "\nfunction pointId(key) {\n  // Stable 128-bit FNV-1a identifier for repeat imports in the n8n sandbox.\n  let hash = 0x6c62272e07bb014262b821756295c58dn;\n  const octets = encodeURIComponent(key).replace(/%([\\da-f]{2})/gi,\n    (_, byte) => String.fromCharCode(parseInt(byte, 16)));\n  for (const octet of octets) {\n    hash = BigInt.asUintN(128, (hash ^ BigInt(octet.charCodeAt(0))) * 0x1000000000000000000013bn);\n  }\n  const hex = hash.toString(16).padStart(32, '0');\n  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');\n}\nreturn $input.all().map((item, index) => {\n  const { points } = $('Chunk pages').all()[index].json;\n  const embeddings = item.json.data;\n  if (!Array.isArray(embeddings) || embeddings.length !== points.length) throw new Error('Incomplete embedding response.');\n  return { json: { points: embeddings.map(({ index, embedding }) => {\n    const payload = points[index];\n    if (!payload || embedding?.length !== 512 || !embedding.every(Number.isFinite)) throw new Error('Invalid embedding.');\n    const key = JSON.stringify([payload.docId, payload.version, payload.page, payload.offset]);\n    return { id: pointId(key), vector: embedding, payload };\n  }) } };\n});\n"
+      },
+      "typeVersion": 2,
+      "id": "d7d9adf9-8c73-48ab-8f4b-173dad512333",
+      "position": [
+        690,
+        0
+      ]
+    },
+    {
+      "name": "Upsert",
+      "type": "n8n-nodes-base.httpRequest",
+      "parameters": {
+        "method": "PUT",
+        "url": "http://qdrant:6333/collections/industrial_rag_manuals/points?wait=true",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "typeVersion": 4.2,
+      "id": "c38e89b6-ab5d-4f31-9c2f-237652a00ca3",
+      "position": [
+        920,
+        0
+      ]
+    },
+    {
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ indexed: $(\"Chunk pages\").all().reduce((total, item) => total + item.json.points.length, 0) }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "typeVersion": 1.4,
+      "id": "82607a24-1c76-429a-bc0b-ed40957c339a",
+      "position": [
+        1150,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Chunk pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk pages": {
+      "main": [
+        [
+          {
+            "node": "Embed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed": {
+      "main": [
+        [
+          {
+            "node": "Prepare points",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare points": {
+      "main": [
+        [
+          {
+            "node": "Upsert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

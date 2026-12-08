@@ -1,0 +1,293 @@
+{
+  "name": "Zero-Hallucination B2B RAG Support Bot · Manual Review",
+  "nodes": [
+    {
+      "name": "Upload PDF for review",
+      "type": "n8n-nodes-base.formTrigger",
+      "parameters": {
+        "authentication": "basicAuth",
+        "responseMode": "lastNode",
+        "formTitle": "Upload Equipment Manual",
+        "formDescription": "Choose a PDF. The manual title, equipment family, and revision are detected automatically when available.",
+        "formFields": {
+          "values": [
+            {
+              "fieldName": "pdf",
+              "fieldLabel": "Equipment Manual (PDF)",
+              "fieldType": "file",
+              "requiredField": true,
+              "acceptFileTypes": ".pdf",
+              "multipleFiles": false
+            }
+          ]
+        },
+        "options": {
+          "path": "industrial-rag-manual-review"
+        }
+      },
+      "typeVersion": 2.6,
+      "id": "2b2c0983-e8fc-40f1-9593-1da9aa0f3c48",
+      "webhookId": "2b160413-8844-41ca-9fbc-87d266fd9075",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Extract model and specification cells",
+      "type": "n8n-nodes-base.httpRequest",
+      "parameters": {
+        "method": "POST",
+        "url": "http://industrial-rag-pdf-layout:7820/extract",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "pdf",
+        "options": {
+          "timeout": 40000
+        }
+      },
+      "typeVersion": 4.2,
+      "id": "73b62a33-577d-46d8-8ea4-2eb7c7af5ce8",
+      "position": [
+        230,
+        0
+      ]
+    },
+    {
+      "name": "Validate review submission",
+      "type": "n8n-nodes-base.code",
+      "parameters": {
+        "jsCode": "\nconst { text, numpages, pdfSha256, specs, title, identity } = $json;\nif (!/^[0-9a-f]{64}$/.test(pdfSha256) || !Array.isArray(text) ||\n    text.length !== numpages || numpages > 200 || !text.some(page => typeof page === 'string' && page.trim())) {\n  throw new Error('Use a text PDF with at most 200 pages and reliable page boundaries.');\n}\nconst pages = text.map((content, i) => ({ page: i + 1, text: typeof content === 'string' ? content : '' }));\nif (pages.reduce((size, page) => size + page.text.length, 0) > 500000) throw new Error('Extracted text is too large.');\nif (!Array.isArray(specs) || specs.length > 500 || specs.some(row =>\n  !Number.isSafeInteger(row.page) || !pages[row.page - 1]?.text.trim() ||\n  ['model', 'parameter', 'value', 'unit', 'condition'].some(key => typeof row[key] !== 'string' || row[key].length > 250))) {\n  throw new Error('Invalid extracted specification rows.');\n}\nconst filename = $('Upload PDF for review').first().binary?.pdf?.fileName;\nconst cleanTitle = value => typeof value === 'string'\n  ? value.replace(/[<>&\\u0000-\\u001f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 250) : '';\nconst families = [...new Set(specs.map(row => row.model.match(/^(E3Z|ATV320)/)?.[1]).filter(Boolean))];\nconst metadata = identity ?? {\n  docId: 'pdf-' + pdfSha256,\n  source: cleanTitle(title) || cleanTitle(filename?.replace(/\\.pdf$/i, '')) || 'Untitled manual',\n  family: families.length === 1 ? families[0] : 'Unidentified',\n  version: 'Unidentified',\n};\nreturn [{ json: { metadata: { ...metadata, pdfSha256, pageCount: numpages }, pages, specs } }];\n"
+      },
+      "typeVersion": 2,
+      "id": "8718e039-8e62-4945-a882-6b9f65b16349",
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "name": "Hash document revision",
+      "type": "n8n-nodes-base.crypto",
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "value": "={{ JSON.stringify([$json.metadata.docId, $json.metadata.version]) }}",
+        "dataPropertyName": "revisionHash"
+      },
+      "typeVersion": 2,
+      "id": "3229ec31-2a9d-49c7-b06e-df53ec612415",
+      "position": [
+        690,
+        0
+      ]
+    },
+    {
+      "name": "Prepare review ID",
+      "type": "n8n-nodes-base.code",
+      "parameters": {
+        "jsCode": "\nconst id = $json.revisionHash.slice(0, 32).replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5');\nreturn [{ json: { id } }];\n"
+      },
+      "typeVersion": 2,
+      "id": "54489fd5-2d01-42e1-b3c1-ce676e9cdaea",
+      "position": [
+        920,
+        0
+      ]
+    },
+    {
+      "name": "Read pending review",
+      "type": "n8n-nodes-base.httpRequest",
+      "parameters": {
+        "method": "POST",
+        "url": "http://qdrant:6333/collections/industrial_rag_pending_specs/points/scroll",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n    limit: 1, with_payload: true,\n    filter: { must: [{ has_id: [$('Prepare review ID').first().json.id] }] }\n  }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "typeVersion": 4.2,
+      "id": "c83e8a5e-d17a-4cec-aec2-e3e102537133",
+      "position": [
+        1150,
+        0
+      ]
+    },
+    {
+      "name": "Read published revision",
+      "type": "n8n-nodes-base.httpRequest",
+      "parameters": {
+        "method": "POST",
+        "url": "http://qdrant:6333/collections/industrial_rag_verified_specs/points/scroll",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n    limit: 1, with_payload: true,\n    filter: { must: [{ has_id: [$('Prepare review ID').first().json.id] }] }\n  }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "typeVersion": 4.2,
+      "id": "a9430578-ed51-4c2a-8641-b3be4a8c509b",
+      "position": [
+        1380,
+        0
+      ]
+    },
+    {
+      "name": "Plan review write",
+      "type": "n8n-nodes-base.code",
+      "parameters": {
+        "jsCode": "\nconst { metadata, specs, pages } = $('Validate review submission').first().json;\nconst id = $('Prepare review ID').first().json.id;\nconst pending = $('Read pending review').first().json.result?.points?.[0]?.payload;\nconst published = $json.result?.points?.[0]?.payload;\nconst collection = specs.length ? 'industrial_rag_verified_specs' : 'industrial_rag_pending_specs';\nconst reviewed = published?.pdfSha256 === metadata.pdfSha256\n  ? published.specs.filter(row => row.origin !== 'layout')\n  : [];\nconst automatic = specs.filter(row => !reviewed.some(item => item.model === row.model && item.parameter === row.parameter));\nconst payload = specs.length ? { ...metadata, specs: [...reviewed, ...automatic.map(row => ({ ...row, origin: 'layout' }))] }\n  : { ...metadata, pages };\nconst status = specs.length ? (published ? 'Specifications replaced' : 'Specifications published')\n  : (published ? 'Previous specifications kept' : 'No reliable specification matches');\nconst summary = metadata.source + ' · Revision ' + metadata.version + '. ' + (specs.length\n  ? specs.length + ' specification rows matched.'\n  : 'This upload did not publish any specifications.' + (pending ? ' The private copy was updated.' : ' The PDF text was saved privately.'));\nreturn [{ json: { collection, points: [{ id, vector: {}, payload }], status, summary } }];\n"
+      },
+      "typeVersion": 2,
+      "id": "60fe4a69-0caf-43b9-be24-ae23d9a557e6",
+      "position": [
+        1610,
+        0
+      ]
+    },
+    {
+      "name": "Store review result",
+      "type": "n8n-nodes-base.httpRequest",
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ \"http://qdrant:6333/collections/\" + $json.collection + \"/points?wait=true\" }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ points: $json.points }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "typeVersion": 4.2,
+      "id": "6275bc71-cd97-4c07-9edf-c905a2210483",
+      "position": [
+        1840,
+        0
+      ]
+    },
+    {
+      "name": "Show review status",
+      "type": "n8n-nodes-base.form",
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "={{ $(\"Plan review write\").first().json.status }}",
+        "completionMessage": "={{ $(\"Plan review write\").first().json.summary }}"
+      },
+      "typeVersion": 2.5,
+      "id": "f1b9e8d8-d1eb-4cc5-a41f-41fda5d5bb47",
+      "position": [
+        2070,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Upload PDF for review": {
+      "main": [
+        [
+          {
+            "node": "Extract model and specification cells",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract model and specification cells": {
+      "main": [
+        [
+          {
+            "node": "Validate review submission",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate review submission": {
+      "main": [
+        [
+          {
+            "node": "Hash document revision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hash document revision": {
+      "main": [
+        [
+          {
+            "node": "Prepare review ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare review ID": {
+      "main": [
+        [
+          {
+            "node": "Read pending review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read pending review": {
+      "main": [
+        [
+          {
+            "node": "Read published revision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read published revision": {
+      "main": [
+        [
+          {
+            "node": "Plan review write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan review write": {
+      "main": [
+        [
+          {
+            "node": "Store review result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store review result": {
+      "main": [
+        [
+          {
+            "node": "Show review status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

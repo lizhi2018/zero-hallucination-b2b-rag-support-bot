@@ -1,0 +1,62 @@
+# Include this file from the existing http block.
+limit_req_zone $binary_remote_addr zone=industrial_rag_chat:1m rate=6r/m;
+
+server {
+    listen       80;
+    server_name  support.example.com;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /www/support;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://$server_name$request_uri;
+    }
+}
+
+# Enable this server block after Certbot issues the certificate.
+server {
+    listen       443 ssl;
+    server_name  support.example.com;
+    root         /www/support;
+    index        index.html;
+
+    ssl_certificate /etc/letsencrypt/live/support.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/support.example.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+
+    location = / {
+        try_files /index.html =404;
+    }
+
+    location = /index.html {
+        try_files $uri =404;
+    }
+
+    location = /webhook/industrial-rag-chat {
+        limit_except POST { deny all; }
+        limit_req zone=industrial_rag_chat burst=3 nodelay;
+        limit_req_status 429;
+        client_max_body_size 8k;
+        proxy_pass http://127.0.0.1:5678;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location = /api/chat-stream {
+        limit_except POST { deny all; }
+        limit_req zone=industrial_rag_chat burst=3 nodelay;
+        limit_req_status 429;
+        client_max_body_size 8k;
+        proxy_pass http://127.0.0.1:7821;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 55s;
+    }
+
+    location ^~ /webhook/ { return 404; }
+    location / { return 404; }
+}

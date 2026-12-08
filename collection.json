@@ -1,0 +1,8 @@
+{
+  "vectors": {
+    "size": 512,
+    "distance": "Cosine",
+    "on_disk": true
+  },
+  "on_disk_payload": true
+}

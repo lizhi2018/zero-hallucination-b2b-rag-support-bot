@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Industrial Equipment Support</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/styles/github-dark.min.css">
+<style>
+  :root { color-scheme: light; --bg: #f8f9fb; --ink: #202936; --muted: #596477; --line: #e1e6ed; --accent: #2855a5; font-family: Inter, system-ui, "Microsoft YaHei", sans-serif; line-height: 1.75; color: var(--ink); background: var(--bg); }
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; }
+  [v-cloak] { display: none; }
+  #app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+  .shell { width: 100%; padding-inline: clamp(1rem, 5vw, 5rem); }
+  .bar { flex: none; background: #fff; border-bottom: 1px solid var(--line); }
+  .bar .shell { min-height: 4.5rem; display: flex; align-items: center; gap: .85rem; }
+  .mark { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 10px; background: #eaf0fc; color: var(--accent); }
+  svg { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .mark svg { width: 1.25rem; height: 1.25rem; }
+  h1 { font-size: clamp(1rem, 3.4vw, 1.25rem); line-height: 1.35; margin: 0; font-weight: 720; }
+  .thread { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-block: clamp(1.2rem, 4vw, 3rem); }
+  .message { display: grid; gap: .4rem; min-width: 0; margin-bottom: 1.35rem; }
+  .speaker { color: var(--muted); font-size: .78rem; font-weight: 680; }
+  .bubble { min-width: 0; padding: 1rem clamp(1rem, 2.7vw, 1.65rem); border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 2px 6px rgb(24 36 54 / 4%); overflow-wrap: anywhere; }
+  .message.user { justify-items: end; }
+  .user .bubble { max-width: min(100%, 50rem); white-space: pre-wrap; }
+  .initial { margin: 0; }
+  .error { color: #9d2c2a; }
+  .handoff { margin: 0; color: var(--muted); font-size: .85rem; }
+  .markdown { overflow-x: auto; }
+  .markdown > :first-child { margin-top: 0; }
+  .markdown > :last-child { margin-bottom: 0; }
+  .markdown table { width: 100%; border-collapse: collapse; text-align: left; margin-block: 1rem; }
+  .markdown th, .markdown td { border: 1px solid var(--line); padding: .55rem .8rem; vertical-align: top; }
+  .markdown th { background: var(--bg); }
+  .markdown pre { background: #0d1117; color: #e6edf3; border-radius: 10px; margin-block: 1rem; overflow-x: auto; padding: 1rem; }
+  .markdown code { font: .9em/1.6 ui-monospace, Consolas, monospace; }
+  .markdown :not(pre) > code { padding: .12em .32em; background: #edf0f5; border-radius: 4px; }
+  .markdown blockquote { margin-inline: 0; padding: .15rem .9rem; border-left: 3px solid #b8caf0; color: var(--muted); }
+  .markdown a { color: var(--accent); }
+  .sources { display: grid; gap: .45rem; justify-items: start; }
+  .source { max-width: 100%; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 8px; font-size: .8rem; }
+  .source[open] { width: 100%; }
+  .source summary { display: flex; align-items: center; gap: .45rem; cursor: pointer; padding: .35rem .65rem; }
+  .source summary::-webkit-details-marker { display: none; }
+  .source summary::after { content: "›"; margin-left: auto; font-size: 1rem; }
+  .source[open] summary::after { transform: rotate(90deg); }
+  .source pre { margin: 0; border-top: 1px solid var(--line); padding: .7rem; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+  .composer { flex: none; background: var(--bg); border-top: 1px solid var(--line); padding-block: .8rem max(.85rem, env(safe-area-inset-bottom)); }
+  textarea, button { font: inherit; }
+  textarea { color: var(--ink); }
+  .prompt { display: flex; align-items: flex-end; gap: .6rem; padding: .45rem; border: 1px solid #cfd7e3; background: #fff; border-radius: 12px; box-shadow: 0 2px 6px rgb(24 36 54 / 5%); }
+  .prompt:focus-within { outline: 2px solid #b6caf0; outline-offset: 1px; }
+  textarea { min-width: 0; flex: 1; padding: .35rem .5rem; border: 0; outline: 0; resize: vertical; max-height: 9rem; background: transparent; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: .4rem .8rem; cursor: pointer; white-space: nowrap; }
+  button:disabled { opacity: .55; cursor: default; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app" v-cloak>
+  <header class="bar">
+    <div class="shell">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v12H9l-4 4z"/><path d="M9 8h6m-6 4h4"/></svg></span>
+      <h1>Industrial Equipment Support</h1>
+    </div>
+  </header>
+  <main ref="thread" class="shell thread" aria-label="Conversation" role="log" tabindex="0">
+    <article class="message">
+      <div class="speaker">Support</div>
+      <p class="bubble initial">Ask about equipment specifications, installation, or maintenance.</p>
+    </article>
+    <article v-for="message in messages" :key="message.id" class="message" :class="message.role">
+      <div class="speaker">
+        {{ message.role === 'user' ? 'You' : 'Support' }}
+      </div>
+      <div v-if="message.pending" class="bubble" role="status">Searching manuals…</div>
+      <div v-else-if="message.error" class="bubble error" role="alert">{{ message.content }}</div>
+      <div v-else-if="message.role === 'user'" class="bubble">{{ message.content }}</div>
+      <div v-else class="bubble markdown" v-html="message.html"></div>
+      <p v-if="message.handoff" class="handoff">Need more help? Contact your equipment support team and include your model number and question.</p>
+      <div v-if="message.sources?.length" class="sources" aria-label="Sources">
+        <details v-for="(source, index) in message.sources" :key="index" class="source">
+          <summary>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4M9 12h6m-6 4h6"/></svg>
+            <span>{{ source.source }}<template v-if="source.version"> · v{{ source.version }}</template> · Page {{ source.page }}</span>
+          </summary>
+          <pre>{{ source.excerpt }}</pre>
+        </details>
+      </div>
+    </article>
+  </main>
+  <footer class="composer">
+    <form class="shell" @submit.prevent="ask">
+      <div class="prompt">
+        <label class="sr-only" for="question">Question</label>
+        <textarea id="question" v-model.trim="question" required maxlength="1000" rows="2" placeholder="Ask a question about your equipment…" @keydown="onQuestionKey"></textarea>
+        <button :disabled="busy || !question.trim()">Send</button>
+      </div>
+    </form>
+  </footer>
+</div>
+<script type="module">
+  import { createApp, nextTick, reactive, ref } from 'https://cdn.jsdelivr.net/npm/vue@3.5.24/dist/vue.esm-browser.prod.js';
+  import { Marked } from 'https://cdn.jsdelivr.net/npm/marked@16.4.2/lib/marked.esm.js';
+  import { markedHighlight } from 'https://cdn.jsdelivr.net/npm/marked-highlight@2.2.3/+esm';
+  import hljs from 'https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/es/highlight.min.js';
+  import DOMPurify from 'https://cdn.jsdelivr.net/npm/dompurify@3.3.2/dist/purify.es.mjs';
+
+  const markdown = new Marked({ gfm: true, breaks: true }, markedHighlight({
+    langPrefix: 'hljs language-',
+    highlight(code, language) {
+      return hljs.highlight(code, { language: hljs.getLanguage(language) ? language : 'plaintext' }).value;
+    },
+  }));
+
+  function renderAnswer(text) {
+    return DOMPurify.sanitize(markdown.parse(text), {
+      ALLOWED_TAGS: ['a', 'b', 'blockquote', 'br', 'code', 'del', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'li', 'ol', 'p', 'pre', 'span', 'strong', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'ul'],
+      ALLOWED_ATTR: ['class', 'href', 'title', 'start'],
+    });
+  }
+
+  async function readAnswer(response, onDelta) {
+    if (!response.ok || !response.body || !response.headers.get('Content-Type')?.startsWith('text/event-stream')) {
+      throw new Error('Missing response stream');
+    }
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error('Incomplete answer');
+        buffer += value;
+        let boundary;
+        while ((boundary = buffer.indexOf('\n\n')) >= 0) {
+          const [event, data] = buffer.slice(0, boundary).split('\n');
+          buffer = buffer.slice(boundary + 2);
+          if (!data?.startsWith('data: ')) continue;
+          const payload = JSON.parse(data.slice(6));
+          if (event === 'event: delta') onDelta(payload.text);
+          if (event === 'event: done') return payload;
+          if (event === 'event: error') throw new Error(payload.message);
+        }
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+  }
+
+  createApp({
+    setup() {
+      const question = ref('');
+      const messages = ref([]);
+      const busy = ref(false);
+      const thread = ref(null);
+      let nextId = 0;
+      let context = null;
+
+      async function scrollToLatest() {
+        await nextTick();
+        if (thread.value) thread.value.scrollTop = thread.value.scrollHeight;
+      }
+
+      function onQuestionKey(event) {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+          event.preventDefault();
+          event.target.form.requestSubmit();
+        }
+      }
+
+      async function ask() {
+        if (busy.value || !question.value.trim()) return;
+        const request = { question: question.value.trim(), context };
+        const reply = reactive({ id: nextId++, role: 'assistant', pending: true, sources: [] });
+        messages.value.push({
+          id: nextId++, role: 'user', content: request.question,
+        }, reply);
+        question.value = '';
+        busy.value = true;
+        void scrollToLatest();
+
+        try {
+          const response = await fetch('/api/chat-stream', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(request),
+            signal: AbortSignal.timeout(45000),
+          });
+          let answer = '';
+          const result = await readAnswer(response, text => {
+            if (typeof text !== 'string') throw new Error('Invalid answer chunk');
+            answer += text;
+            reply.pending = false;
+            reply.html = renderAnswer(answer);
+            void scrollToLatest();
+          });
+          if (!answer) throw new Error('Missing answer');
+          reply.sources = Array.isArray(result.sources) ? result.sources.filter(source =>
+            source && typeof source.source === 'string' && Number.isSafeInteger(source.page)) : [];
+          reply.handoff = result.handoff === true;
+          context = result.context;
+        } catch {
+          reply.error = true;
+          reply.content = 'Unable to search the manuals right now. Please try again.';
+        } finally {
+          reply.pending = false;
+          busy.value = false;
+          void scrollToLatest();
+        }
+      }
+      return { question, messages, busy, thread, ask, onQuestionKey };
+    },
+  }).mount('#app');
+</script>
+</body>
+</html>
