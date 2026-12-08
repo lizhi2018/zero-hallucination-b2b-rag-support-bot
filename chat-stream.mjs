@@ -16,6 +16,11 @@ const topicOf = question => Object.keys(topics).find(topic => topics[topic].test
 
 export function resolveQuestion(question, context) {
   const model = modelName(context?.model);
+  const pendingCode = context?.pendingFaultCode;
+  const suppliedModel = standaloneModel(question);
+  if (suppliedModel && typeof pendingCode === 'string' && /^\d{4}$/.test(pendingCode)) {
+    return 'What does fault code ' + pendingCode + ' mean on ' + suppliedModel + '?';
+  }
   const topic = Object.hasOwn(topics, context?.topic) ? context.topic : '';
   const fragment = question.match(/^(?:and\s+|what about\s+|how about\s+)?([a-z0-9-]+(?: +[a-z0-9-]+)*)[?.!]*$/i)?.[1];
   if (topic && fragment) {
@@ -37,6 +42,21 @@ function nextContext(question, result) {
   const source = result.sources[0];
   const fromAnswer = result.answer.match(/^(E3Z-[A-Z0-9-]+|ATV320(?:[A-Z0-9]{6}| +(?:N4|M3C|S6C)))\s/i)?.[1];
   return { model: modelName(source?.model) || modelName(fromAnswer), topic: topicOf(question) };
+}
+
+export function standaloneModel(question) {
+  const subject = question.replace(/[?.!]+$/, '').trim();
+  const model = subject.replace(/^(?:ABB|OMRON|Schneider(?: Electric)?)\s+/i, '');
+  return model.match(exactModel)?.[0] === model ? subject : '';
+}
+
+export function normalizeFaultQuestion(question) {
+  const shorthand = question.match(/^(fault code \d{4} mean on [^?!.]+)[?]?$/i)?.[1];
+  return shorthand ? 'What does ' + shorthand.trim() + '?' : question;
+}
+
+export function faultCodeWithoutModel(question) {
+  return question.match(/^(?:what does\s+)?(?:fault|error)\s+code\s+(\d{4})(?:\s+mean(?:\s+on\s+(?:this|that|the)\s+(?:drive|device|model|sensor))?)?[?.!]*$/i)?.[1] ?? '';
 }
 
 function emit(response, event, data) {
@@ -66,13 +86,22 @@ async function handle(request, response) {
   response.flushHeaders();
   emit(response, 'status', { state: 'searching' });
   try {
-    const resolved = resolveQuestion(question, body.context);
-    const signal = AbortSignal.any([disconnected.signal, AbortSignal.timeout(40000)]);
-    const upstreamResponse = await fetch(upstream, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: resolved }), signal,
-    });
-    if (!upstreamResponse.ok) throw new Error('upstream request failed');
-    const result = await upstreamResponse.json();
+    const resolved = normalizeFaultQuestion(resolveQuestion(question, body.context));
+    const subject = standaloneModel(resolved);
+    const pendingFaultCode = faultCodeWithoutModel(resolved);
+    let result;
+    if (pendingFaultCode) {
+      result = { answer: 'Which equipment model shows fault code ' + pendingFaultCode + '? Please enter the manufacturer and model number.', sources: [] };
+    } else if (subject) {
+      result = { answer: 'What would you like to know about the ' + subject + '? For example, ask about a fault code, a specification, or installation.', sources: [] };
+    } else {
+      const signal = AbortSignal.any([disconnected.signal, AbortSignal.timeout(40000)]);
+      const upstreamResponse = await fetch(upstream, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: resolved }), signal,
+      });
+      if (!upstreamResponse.ok) throw new Error('upstream request failed');
+      result = await upstreamResponse.json();
+    }
     if (typeof result.answer !== 'string' || !Array.isArray(result.sources)) throw new Error('invalid upstream answer');
     const chars = Array.from(result.answer);
     for (let index = 0; index < chars.length; index += 18) {
@@ -83,7 +112,8 @@ async function handle(request, response) {
     }
     emit(response, 'done', {
       sources: result.sources,
-      context: nextContext(resolved, result),
+      context: pendingFaultCode ? { pendingFaultCode }
+        : subject ? { model: subject, topic: '' } : nextContext(resolved, result),
       handoff: result.sources.length === 0 && /\b(?:contact support|no single verified specification)\b/i.test(result.answer),
     });
   } catch {
