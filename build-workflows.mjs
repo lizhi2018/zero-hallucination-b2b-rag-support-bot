@@ -30,10 +30,10 @@ const embedding = () => post('Embed', base + '/embeddings', expression(
   'JSON.stringify({ model: ' + JSON.stringify(config.embeddingModel) +
   ', dimensions: 512, input: $json.inputs })'), true);
 
-function save(name, nodes, edges) {
+function save(name, nodes, edges, positions = {}) {
   const connections = {};
   nodes.forEach((item, index) => {
-    item.position = [index * 230, 0];
+    item.position = positions[item.name] ?? [index * 230, 0];
     const targets = edges[item.name] ?? (nodes[index + 1] ? [[nodes[index + 1].name]] : []);
     if (targets.length) {
       connections[item.name] = { main: targets.map(branch =>
@@ -175,12 +175,13 @@ const faultCode = question.match(/\b(?:fault|error)\s+code\s*[:#]?\s*(\d{4})\b/i
 const evidence = faultCode
   ? candidates.filter(({ payload }) => new RegExp('\\b' + faultCode + '\\b').test(payload?.text ?? ''))
   : candidates;
-return [{ json: { candidates: evidence.map(({ payload }, i) => ({ ...payload, id: i })) } }];
+const candidatesForModel = evidence.map(({ payload }, i) => ({ ...payload, id: i }));
+return [{ json: { candidates: candidatesForModel, allowLLM: candidatesForModel.length > 0 } }];
 `),
-  node('Has evidence', 'if', {
+  node('Allow LLM?', 'if', {
     conditions: { options: { caseSensitive: true, typeValidation: 'strict', version: 2 }, combinator: 'and',
-      conditions: [{ id: randomUUID(), leftValue: expression('$json.candidates.length'), rightValue: 0,
-        operator: { type: 'number', operation: 'gt' } }] },
+      conditions: [{ id: randomUUID(), leftValue: expression('$json.allowLLM'), rightValue: true,
+        operator: { type: 'boolean', operation: 'true', singleValue: true } }] },
   }, 2.2),
   post('Select quote', base + '/chat/completions', expression(`JSON.stringify({
     model: ${JSON.stringify(config.chatModel)}, enable_thinking: false, max_tokens: 420,
@@ -205,9 +206,24 @@ return [{ json: { answer: quote, sources: [{ source, page, docId, model, version
 ];
 save('Chat', chat, {
   'Handled by verified specifications': [['Respond with specification'], ['Embed']],
-  'Has evidence': [['Select quote'], ['Refuse']],
+  'Allow LLM?': [['Select quote'], ['Refuse']],
   Respond: [],
   Refuse: [],
+}, {
+  Webhook: [0, 0],
+  'Validate query': [220, 0],
+  'Read verified specification': [440, 0],
+  'Answer from specification': [660, 0],
+  'Handled by verified specifications': [880, 0],
+  'Respond with specification': [1120, -220],
+  Embed: [1120, 210],
+  Retrieve: [1340, 210],
+  Evidence: [1560, 210],
+  'Allow LLM?': [1780, 210],
+  'Select quote': [2020, 130],
+  'Validate quote': [2240, 130],
+  Respond: [2460, 130],
+  Refuse: [2020, 400],
 });
 
 const pendingSpecs = config.qdrant + '/collections/industrial_rag_pending_specs';

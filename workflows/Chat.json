@@ -12,8 +12,8 @@
         "options": {}
       },
       "typeVersion": 2,
-      "id": "c629148a-8230-45d1-a8d8-0a009b6c1dc8",
-      "webhookId": "ec1553ba-4224-403c-b87c-72b1fe734642",
+      "id": "4026dba1-8875-48ea-bb81-a82b6cc42820",
+      "webhookId": "58877e06-8b4f-40e4-a09e-aac8075b7dae",
       "position": [
         0,
         0
@@ -26,9 +26,9 @@
         "jsCode": "\nconst { question } = $json.body ?? {};\nif (typeof question !== 'string' || !question.trim() || question.length > 1000) {\n  throw new Error('Provide a question of up to 1000 characters.');\n}\nconst input = question.trim();\nreturn [{ json: { inputs: [input] } }];\n"
       },
       "typeVersion": 2,
-      "id": "c5c9818f-5621-4bf5-8b52-4fa3b6ee3899",
+      "id": "d60a399f-5fb4-40b9-ba29-363aaa757a7b",
       "position": [
-        230,
+        220,
         0
       ]
     },
@@ -46,9 +46,9 @@
         }
       },
       "typeVersion": 4.2,
-      "id": "172042a4-be97-4911-bddc-78d9823bc850",
+      "id": "3bafd943-9a70-4a91-b8b0-692c706b3a70",
       "position": [
-        460,
+        440,
         0
       ]
     },
@@ -59,9 +59,9 @@
         "jsCode": "\nconst inputs = $('Validate query').first().json.inputs;\nconst query = inputs[0].toLowerCase();\nconst aliases = {\n  'sensing distance': /\\b(?:sens(?:ing|or)|detect(?:ion|ing))\\s+(?:distance|range)\\b|\\bhow far\\b/,\n  'supply voltage': /\\b(?:input|supply|mains|line)\\s+(?:voltage|range)\\b|\\b(?:what|which)\\s+voltage\\b/,\n};\nconst normalize = value => value.toLowerCase().replace(/[^a-z0-9-]+/g, ' ').trim();\nconst normalized = ' ' + normalize(query) + ' ';\nconst mentions = value => normalized.includes(' ' + normalize(value) + ' ');\nconst manuals = ($json.result?.points ?? []).map(point => point.payload);\nconst relevant = manuals.filter(manual => mentions(manual.family));\nconst parameters = [...new Set(manuals.flatMap(manual => manual.specs.map(row => row.parameter)))];\nconst requested = parameters.filter(parameter => mentions(parameter) || aliases[parameter]?.test(query));\nconst looksLikeTableSpec = relevant.length && /\\b(?:specifications?|rating|rated|voltage|current|temperature|distance|clearance|dimensions?|frequency|weight|response time|range)\\b/.test(query) &&\n  !/\\b(?:fault|error)\\s+code\\b/.test(query);\nif (!requested.length && !looksLikeTableSpec) return [{ json: { inputs, handled: false } }];\nconst respond = (answer, sources = []) => [{ json: { handled: true, answer, sources } }];\nconst unspecified = 'Please provide the exact model or variant and the specification you need.';\nif ($json.result?.next_page_offset != null || requested.length !== 1) return respond(unspecified);\nconst available = manuals.flatMap(manual => manual.specs.map(row => ({ manual, row })));\nconst models = new Set(available.filter(({ row }) => mentions(row.model)).map(({ row }) => row.model));\nif (!models.size && relevant.length) return respond(unspecified);\nif (models.size > 1) return respond(unspecified);\nconst revision = query.match(/\\b(?:rev(?:ision)?\\.?|version)\\s+([a-z0-9][a-z0-9.]*)/i)?.[1]?.replace(/\\.$/, '');\nconst records = available.filter(({ row, manual }) => models.has(row.model) && row.parameter === requested[0] &&\n  (!revision || manual.version.toLowerCase() === revision.toLowerCase()));\nif (!records.length || new Set(records.map(({manual, row}) =>\n  JSON.stringify([manual.docId, manual.version, row.value, row.unit, row.condition]))).size !== 1) {\n  return respond('No single verified specification matches this request. Please confirm the model and manual revision.');\n}\nconst { manual, row } = records[0];\nconst answer = row.model + ' ' + row.parameter + ': ' + row.value + ' ' + row.unit + (row.condition ? ' (' + row.condition + ')' : '') + '.';\nreturn respond(answer, [{ docId: manual.docId, source: manual.source, version: manual.version,\n  page: row.page, excerpt: answer }]);\n"
       },
       "typeVersion": 2,
-      "id": "4ca3c3a4-8b44-4388-87c6-6ec17221b71f",
+      "id": "30dd711c-42f1-459c-9738-74572d18b19b",
       "position": [
-        690,
+        660,
         0
       ]
     },
@@ -78,7 +78,7 @@
           "combinator": "and",
           "conditions": [
             {
-              "id": "d463fcad-b422-4ec1-b8fe-ec06743a010d",
+              "id": "768bc140-5b09-42e5-b208-497f87d3a881",
               "leftValue": "={{ $json.handled }}",
               "rightValue": true,
               "operator": {
@@ -91,9 +91,9 @@
         }
       },
       "typeVersion": 2.2,
-      "id": "76355ee3-33ca-4683-906f-b43da87a5e74",
+      "id": "8caf21bf-5f9d-4dad-af99-652193b2a5b8",
       "position": [
-        920,
+        880,
         0
       ]
     },
@@ -113,10 +113,10 @@
         }
       },
       "typeVersion": 4.2,
-      "id": "66417dc2-0eef-4499-b50e-4137a14b72d7",
+      "id": "b28465b6-2eff-4151-9821-d632c62f630a",
       "position": [
-        1150,
-        0
+        1120,
+        210
       ]
     },
     {
@@ -133,27 +133,27 @@
         }
       },
       "typeVersion": 4.2,
-      "id": "b0c45010-a2da-4b8f-9902-57417682efb9",
+      "id": "7c045920-0407-4b18-b805-2a8cec118c18",
       "position": [
-        1380,
-        0
+        1340,
+        210
       ]
     },
     {
       "name": "Evidence",
       "type": "n8n-nodes-base.code",
       "parameters": {
-        "jsCode": "\nconst candidates = $json.result?.points ?? [];\nconst question = $('Validate query').first().json.inputs[0];\nconst faultCode = question.match(/\\b(?:fault|error)\\s+code\\s*[:#]?\\s*(\\d{4})\\b/i)?.[1];\nconst evidence = faultCode\n  ? candidates.filter(({ payload }) => new RegExp('\\\\b' + faultCode + '\\\\b').test(payload?.text ?? ''))\n  : candidates;\nreturn [{ json: { candidates: evidence.map(({ payload }, i) => ({ ...payload, id: i })) } }];\n"
+        "jsCode": "\nconst candidates = $json.result?.points ?? [];\nconst question = $('Validate query').first().json.inputs[0];\nconst faultCode = question.match(/\\b(?:fault|error)\\s+code\\s*[:#]?\\s*(\\d{4})\\b/i)?.[1];\nconst evidence = faultCode\n  ? candidates.filter(({ payload }) => new RegExp('\\\\b' + faultCode + '\\\\b').test(payload?.text ?? ''))\n  : candidates;\nconst candidatesForModel = evidence.map(({ payload }, i) => ({ ...payload, id: i }));\nreturn [{ json: { candidates: candidatesForModel, allowLLM: candidatesForModel.length > 0 } }];\n"
       },
       "typeVersion": 2,
-      "id": "3cb5b8eb-a636-4f01-a177-d0b5edfc75f0",
+      "id": "85cbfd6e-6334-4c33-8c4c-df8d4f5a93ac",
       "position": [
-        1610,
-        0
+        1560,
+        210
       ]
     },
     {
-      "name": "Has evidence",
+      "name": "Allow LLM?",
       "type": "n8n-nodes-base.if",
       "parameters": {
         "conditions": {
@@ -165,22 +165,23 @@
           "combinator": "and",
           "conditions": [
             {
-              "id": "76ae39c8-71b0-48a1-9108-99f4ba5f4e23",
-              "leftValue": "={{ $json.candidates.length }}",
-              "rightValue": 0,
+              "id": "8c9299d1-0663-422b-896d-bf39fe38d642",
+              "leftValue": "={{ $json.allowLLM }}",
+              "rightValue": true,
               "operator": {
-                "type": "number",
-                "operation": "gt"
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
               }
             }
           ]
         }
       },
       "typeVersion": 2.2,
-      "id": "a3775403-12b2-4c57-ba80-c116fbc6eb21",
+      "id": "9e70cee0-525c-457c-8d2e-a6d7c51ed8e3",
       "position": [
-        1840,
-        0
+        1780,
+        210
       ]
     },
     {
@@ -199,10 +200,10 @@
         }
       },
       "typeVersion": 4.2,
-      "id": "2aa2d5ab-ecca-4df2-8c13-3ec5fc62fa62",
+      "id": "33f837a3-a8c6-4851-8161-ba54a5c9aebc",
       "position": [
-        2070,
-        0
+        2020,
+        130
       ]
     },
     {
@@ -212,10 +213,10 @@
         "jsCode": "\nconst refuse = { answer: 'The available manuals do not answer this question. Please contact support.', sources: [] };\nlet result;\ntry { result = JSON.parse($json.choices?.[0]?.message?.content); } catch {}\nconst evidence = $('Evidence').first().json.candidates.find(item => item.id === result?.id);\nconst quote = typeof result?.quote === 'string' ? result.quote.trim() : '';\nif (!evidence || !quote || !evidence.text.includes(quote)) return [{ json: refuse }];\nconst { source, page, docId, model, version } = evidence;\nreturn [{ json: { answer: quote, sources: [{ source, page, docId, model, version, excerpt: evidence.text }] } }];\n"
       },
       "typeVersion": 2,
-      "id": "d5b83d2d-8a72-4703-9ce9-0de425eb9d48",
+      "id": "2d48c44a-9440-44c8-b1d3-38ce44ec3b59",
       "position": [
-        2300,
-        0
+        2240,
+        130
       ]
     },
     {
@@ -229,10 +230,10 @@
         }
       },
       "typeVersion": 1.4,
-      "id": "d4539926-3fcc-43ee-adb8-cadb39a6a329",
+      "id": "a6ad148a-806f-472d-82bc-c74aa4504d11",
       "position": [
-        2530,
-        0
+        2460,
+        130
       ]
     },
     {
@@ -246,10 +247,10 @@
         }
       },
       "typeVersion": 1.4,
-      "id": "c690f450-1eab-45d4-ad91-ac29ce20bd24",
+      "id": "a8676c4a-a6bd-4b2a-ac5d-ce4b8849fa2a",
       "position": [
-        2760,
-        0
+        2020,
+        400
       ]
     },
     {
@@ -263,10 +264,10 @@
         }
       },
       "typeVersion": 1.4,
-      "id": "faf0093d-0ed2-48e4-9b7d-44edf40e304a",
+      "id": "ad7e6973-fd60-4750-a551-d6cfe5473762",
       "position": [
-        2990,
-        0
+        1120,
+        -220
       ]
     }
   ],
@@ -359,14 +360,14 @@
       "main": [
         [
           {
-            "node": "Has evidence",
+            "node": "Allow LLM?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Has evidence": {
+    "Allow LLM?": {
       "main": [
         [
           {
