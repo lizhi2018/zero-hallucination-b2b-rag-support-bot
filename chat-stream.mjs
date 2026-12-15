@@ -55,6 +55,11 @@ export function normalizeFaultQuestion(question) {
   return shorthand ? 'What does ' + shorthand.trim() + '?' : question;
 }
 
+export function normalizeQuestionStart(question) {
+  return question.replace(/^(what|which|who|when|where|why|how)\b/i,
+    word => word[0].toUpperCase() + word.slice(1).toLowerCase());
+}
+
 export function faultCodeWithoutModel(question) {
   return question.match(/^(?:what does\s+)?(?:fault|error)\s+code\s+(\d{4})(?:\s+mean(?:\s+on\s+(?:this|that|the)\s+(?:drive|device|model|sensor))?)?[?.!]*$/i)?.[1] ?? '';
 }
@@ -86,7 +91,7 @@ async function handle(request, response) {
   response.flushHeaders();
   emit(response, 'status', { state: 'searching' });
   try {
-    const resolved = normalizeFaultQuestion(resolveQuestion(question, body.context));
+    const resolved = normalizeQuestionStart(normalizeFaultQuestion(resolveQuestion(question, body.context)));
     const subject = standaloneModel(resolved);
     const pendingFaultCode = faultCodeWithoutModel(resolved);
     let result;

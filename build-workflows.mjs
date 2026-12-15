@@ -196,9 +196,14 @@ let result;
 try { result = JSON.parse($json.choices?.[0]?.message?.content); } catch {}
 const evidence = $('Evidence').first().json.candidates.find(item => item.id === result?.id);
 const quote = typeof result?.quote === 'string' ? result.quote.trim() : '';
-if (!evidence || !quote || !evidence.text.includes(quote)) return [{ json: refuse }];
+if (!evidence || !quote) return [{ json: refuse }];
+// PDF text often wraps mid-sentence. Compare the same words across whitespace
+// changes and return the actual excerpt from the stored source.
+const pattern = quote.split(/\s+/).map(part => part.replace(/[.*+?^(){}|[\]\\$]/g, '\\$&')).join('\\s+');
+const excerpt = evidence.text.includes(quote) ? quote : evidence.text.match(new RegExp(pattern))?.[0];
+if (!excerpt) return [{ json: refuse }];
 const { source, page, docId, model, version } = evidence;
-return [{ json: { answer: quote, sources: [{ source, page, docId, model, version, excerpt: evidence.text }] } }];
+return [{ json: { answer: excerpt, sources: [{ source, page, docId, model, version, excerpt: evidence.text }] } }];
 `),
   response(expression('JSON.stringify($json)')),
   { ...response(JSON.stringify({ answer: 'The available manuals do not answer this question. Please contact support.', sources: [] })), name: 'Refuse' },
