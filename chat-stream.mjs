@@ -97,6 +97,8 @@ async function handle(request, response) {
     let result;
     if (pendingFaultCode) {
       result = { answer: 'Which equipment model shows fault code ' + pendingFaultCode + '? Please enter the manufacturer and model number.', sources: [] };
+    } else if (/^(?:this|that|the)\s+(?:device|equipment|model|drive|sensor)[?.!]*$/i.test(resolved)) {
+      result = { answer: 'What’s the exact model number? Please include the manufacturer if you know it.', sources: [] };
     } else if (subject) {
       result = { answer: 'What would you like to know about the ' + subject + '? For example, ask about a fault code, a specification, or installation.', sources: [] };
     } else {
